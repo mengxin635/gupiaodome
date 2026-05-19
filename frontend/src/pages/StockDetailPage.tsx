@@ -161,7 +161,7 @@ export default function StockDetailPage() {
 
       {activeTab === 'analysis' && (
         <div className="space-y-4">
-          {availableModels.length > 1 && (
+          {availableModels.length > 0 && (
             <div className="flex items-center gap-2">
               <span className="text-sm text-[var(--muted-foreground)]">模型:</span>
               <select
@@ -292,7 +292,7 @@ export default function StockDetailPage() {
 
       {activeTab === 'chat' && (
         <div className="space-y-3">
-          {availableModels.length > 1 && (
+          {availableModels.length > 0 && (
             <div className="flex items-center gap-2">
               <span className="text-sm text-[var(--muted-foreground)]">模型:</span>
               <select

@@ -21,7 +21,7 @@ app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -47,3 +47,17 @@ async def list_models():
         {"id": m["id"], "name": m["name"], "provider": m.get("provider", "")}
         for m in models
     ]
+
+
+# 挂载前端静态文件（生产构建优先，开发源码兜底）
+from fastapi.staticfiles import StaticFiles
+import os
+
+frontend_root = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
+dist_dir = os.path.join(frontend_root, "dist")
+dev_dir = os.path.join(frontend_root, "")
+
+if os.path.isdir(dist_dir) and os.path.exists(os.path.join(dist_dir, "index.html")):
+    app.mount("/", StaticFiles(directory=dist_dir, html=True), name="frontend_dist")
+elif os.path.isdir(frontend_root) and os.path.exists(os.path.join(frontend_root, "index.html")):
+    app.mount("/", StaticFiles(directory=frontend_root, html=True), name="frontend_dev")
