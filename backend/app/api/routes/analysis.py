@@ -1,0 +1,72 @@
+import json
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends
+
+from app.api.deps import get_llm
+from app.schemas.analysis import AnalysisReport, AnalysisSection, AnalysisRequest
+from app.services.llm.base import BaseLLMProvider
+from app.services.llm.prompts import ANALYSIS_SYSTEM_PROMPT
+from app.services.stock_service import stock_service
+from app.services.indicator_service import calculate_all_indicators
+
+router = APIRouter(prefix="/api/analysis", tags=["analysis"])
+
+
+@router.post("/{symbol}", response_model=AnalysisReport)
+async def generate_analysis(
+    symbol: str,
+    body: AnalysisRequest = AnalysisRequest(),
+    llm: BaseLLMProvider = Depends(get_llm),
+):
+    overview = await stock_service.get_overview(symbol, body.market)
+    history = await stock_service.get_history(symbol, body.market, period="6mo")
+    indicators = calculate_all_indicators(history)
+
+    stock_data_json = overview.model_dump_json(indent=2, exclude_none=True)
+
+    indicators_summary = {
+        "ma": {k: v[-1] for k, v in indicators.get("ma", {}).items() if v and v[-1] is not None},
+        "macd": {k: v[-1] for k, v in indicators.get("macd", {}).items() if v and v[-1] is not None},
+        "rsi": indicators.get("rsi", [None])[-1] if indicators.get("rsi") else None,
+        "boll": {k: v[-1] for k, v in indicators.get("boll", {}).items() if v and v[-1] is not None},
+        "kdj": {k: v[-1] for k, v in indicators.get("kdj", {}).items() if v and v[-1] is not None},
+    }
+
+    user_prompt = f"""请分析以下股票：
+
+基本信息：
+{stock_data_json}
+
+当前技术指标数值：
+{json.dumps(indicators_summary, indent=2, ensure_ascii=False)}
+
+请按照系统提示的格式生成分析报告。"""
+
+    messages = [
+        {"role": "system", "content": ANALYSIS_SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    try:
+        result = await llm.chat_structured(messages)
+        sections_raw = result.get("sections", [])
+        sections = [
+            AnalysisSection(title=s.get("title", ""), content=s.get("content", ""))
+            for s in sections_raw
+        ]
+        return AnalysisReport(
+            symbol=symbol,
+            generated_at=datetime.now(timezone.utc),
+            provider="openai",
+            sections=sections,
+            risk_level=result.get("risk_level"),
+        )
+    except Exception as e:
+        return AnalysisReport(
+            symbol=symbol,
+            generated_at=datetime.now(timezone.utc),
+            provider="error",
+            sections=[AnalysisSection(title="Error", content=str(e))],
+            risk_level=None,
+        )
