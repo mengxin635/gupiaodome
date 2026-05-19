@@ -9,7 +9,7 @@ export function useAIChat() {
   const abortRef = useRef<AbortController | null>(null)
 
   const sendMessage = useCallback(
-    async (symbol: string, message: string, market = 'us') => {
+    async (symbol: string, message: string, modelId = '', market = 'us') => {
       abortRef.current?.abort()
       abortRef.current = new AbortController()
 
@@ -20,7 +20,7 @@ export function useAIChat() {
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbol, message, market }),
+          body: JSON.stringify({ symbol, message, market, model_id: modelId }),
           signal: abortRef.current.signal,
         })
 

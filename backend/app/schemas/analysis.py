@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 class AnalysisRequest(BaseModel):
     market: str = "us"
+    model_id: str = ""  # 留空则用默认模型
 
 
 class AnalysisSection(BaseModel):

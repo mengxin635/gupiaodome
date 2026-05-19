@@ -37,3 +37,13 @@ app.include_router(favorites.router)
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "app": settings.APP_NAME}
+
+
+@app.get("/api/models")
+async def list_models():
+    """返回可用模型列表（前端下拉选项）"""
+    models = settings.get_models()
+    return [
+        {"id": m["id"], "name": m["name"], "provider": m.get("provider", "")}
+        for m in models
+    ]

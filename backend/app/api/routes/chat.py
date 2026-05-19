@@ -3,7 +3,7 @@ import json
 from fastapi import APIRouter, Depends
 from sse_starlette.sse import EventSourceResponse
 
-from app.api.deps import get_llm
+from app.api.deps import get_llm, get_llm_by_model
 from app.schemas.chat import ChatRequest
 from app.services.llm.base import BaseLLMProvider
 from app.services.llm.prompts import CHAT_SYSTEM_PROMPT
@@ -13,7 +13,13 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 
 @router.post("")
-async def chat_with_stock(body: ChatRequest, llm: BaseLLMProvider = Depends(get_llm)):
+async def chat_with_stock(body: ChatRequest):
+    llm = get_llm_by_model(body.model_id) if body.model_id else get_llm()
+    if not llm:
+        async def error_gen():
+            yield {"data": json.dumps({"delta": "模型不可用", "done": True}, ensure_ascii=False)}
+        return EventSourceResponse(error_gen())
+
     overview = await stock_service.get_overview(body.symbol, body.market)
 
     system_prompt = CHAT_SYSTEM_PROMPT.format(

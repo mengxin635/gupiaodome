@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import get_llm
+from app.api.deps import get_llm, get_llm_by_model
 from app.db.supabase_client import get_supabase
 from app.schemas.analysis import AnalysisReport, AnalysisRequest
 from app.services.llm.base import BaseLLMProvider
@@ -28,8 +28,17 @@ ANALYSIS_SCHEMA = {
 async def generate_analysis(
     symbol: str,
     body: AnalysisRequest = AnalysisRequest(),
-    llm: BaseLLMProvider = Depends(get_llm),
 ):
+    # 模型切换
+    llm = get_llm_by_model(body.model_id) if body.model_id else get_llm()
+    if not llm:
+        return AnalysisReport(
+            symbol=symbol,
+            generated_at=datetime.now(timezone.utc).isoformat(),
+            provider="error",
+            summary=f"模型不可用: {body.model_id}",
+        )
+
     overview = await stock_service.get_overview(symbol, body.market)
     history = await stock_service.get_history(symbol, body.market, period="6mo")
     indicators = calculate_all_indicators(history)

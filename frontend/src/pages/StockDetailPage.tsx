@@ -2,9 +2,9 @@ import { useParams } from 'react-router-dom'
 import { useStockOverview, useStockHistory, useStockIndicators } from '../hooks/useStockData'
 import { useAIChat } from '../hooks/useAIChat'
 import { useChartStore, useChatStore } from '../stores'
-import { analysisApi, watchlistApi } from '../services/api'
+import { analysisApi, watchlistApi, modelsApi } from '../services/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import KLineChart from '../components/charts/CandlestickChart'
 import IndicatorChart from '../components/charts/IndicatorChart'
 import StockHeader from '../components/stock/StockHeader'
@@ -63,11 +63,18 @@ export default function StockDetailPage() {
   const [analysisError, setAnalysisError] = useState('')
   const [expandedSections, setExpandedSections] = useState<Set<number>>(new Set())
 
+  // 模型选择
+  const [selectedModel, setSelectedModel] = useState('')
+  const [availableModels, setAvailableModels] = useState<any[]>([])
+  useEffect(() => {
+    modelsApi.list().then(setAvailableModels).catch(() => {})
+  }, [])
+
   const generateAnalysis = async () => {
     setAnalysisLoading(true)
     setAnalysisError('')
     try {
-      const result = await analysisApi.generate(sym)
+      const result = await analysisApi.generate(sym, selectedModel)
       setAnalysis(result)
       setActiveTab('analysis')
     } catch (err: any) {
@@ -154,6 +161,21 @@ export default function StockDetailPage() {
 
       {activeTab === 'analysis' && (
         <div className="space-y-4">
+          {availableModels.length > 1 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-[var(--muted-foreground)]">模型:</span>
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                className="text-sm rounded-md border border-[var(--border)] px-2 py-1 bg-[var(--card)]"
+              >
+                <option value="">默认</option>
+                {availableModels.map((m: any) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
           {!analysis && !analysisLoading && (
             <div className="text-center py-12">
               <p className="mb-4 text-[var(--muted-foreground)]">生成AI智能分析报告，包含技术面、基本面、情绪面和风险评估</p>
@@ -269,6 +291,22 @@ export default function StockDetailPage() {
       )}
 
       {activeTab === 'chat' && (
+        <div className="space-y-3">
+          {availableModels.length > 1 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-[var(--muted-foreground)]">模型:</span>
+              <select
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                className="text-sm rounded-md border border-[var(--border)] px-2 py-1 bg-[var(--card)]"
+              >
+                <option value="">默认</option>
+                {availableModels.map((m: any) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
         <div className="rounded-lg border border-[var(--border)] overflow-hidden bg-[var(--card)]">
           <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--border)]">
             <span className="text-sm font-medium">AI股票对话</span>
@@ -281,11 +319,12 @@ export default function StockDetailPage() {
           </div>
           <ChatWindow />
           <ChatInput
-            onSend={(msg) => sendMessage(sym, msg)}
+            onSend={(msg) => sendMessage(sym, msg, selectedModel)}
             onCancel={cancel}
             isStreaming={isStreaming}
           />
         </div>
+      </div>
       )}
     </div>
   )

@@ -7,8 +7,8 @@ from app.services.llm.base import BaseLLMProvider
 
 
 class OpenAIProvider(BaseLLMProvider):
-    def __init__(self, api_key: str, model: str = "gpt-4o"):
-        self.client = AsyncOpenAI(api_key=api_key)
+    def __init__(self, api_key: str, model: str = "gpt-4o", base_url: str | None = None):
+        self.client = AsyncOpenAI(api_key=api_key, base_url=base_url)
         self.model = model
 
     async def chat_stream(self, messages: list[dict], **kwargs) -> AsyncIterator[str]:
@@ -36,7 +36,6 @@ class OpenAIProvider(BaseLLMProvider):
         try:
             return json.loads(content)
         except json.JSONDecodeError:
-            # 容错：从文本中提取第一个完整 JSON 对象
             start = content.find("{")
             end = content.rfind("}") + 1
             if start != -1 and end > start:
