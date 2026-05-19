@@ -177,20 +177,46 @@ export default function StockDetailPage() {
             </div>
           )}
           {analysis && (
-            <div className="space-y-3">
-              {analysis.risk_level && (
-                <div className="flex items-center gap-2 mb-4">
-                  <span className="text-sm font-medium">风险等级：</span>
-                  <span className={`px-3 py-0.5 rounded-full text-sm font-bold ${
-                    analysis.risk_level === 'high' ? 'bg-red-50 text-red-500' :
-                    analysis.risk_level === 'medium' ? 'bg-yellow-50 text-yellow-500' :
-                    'bg-green-50 text-green-500'
-                  }`}>
-                    {analysis.risk_level === 'high' ? '高风险' : analysis.risk_level === 'medium' ? '中等风险' : '低风险'}
-                  </span>
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-3">
+                {analysis.sentiment && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium">市场情绪：</span>
+                    <span className={`px-3 py-1 rounded-full text-sm font-bold ${
+                      analysis.sentiment === 'Bullish' ? 'bg-green-50 text-green-600' :
+                      analysis.sentiment === 'Bearish' ? 'bg-red-50 text-red-600' :
+                      'bg-gray-100 text-gray-600'
+                    }`}>
+                      {analysis.sentiment === 'Bullish' ? '📈 看涨' :
+                       analysis.sentiment === 'Bearish' ? '📉 看跌' : '➡️ 中性'}
+                    </span>
+                  </div>
+                )}
+                {analysis.risk_level && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium">风险等级：</span>
+                    <span className={`px-3 py-1 rounded-full text-sm font-bold ${
+                      analysis.risk_level === 'high' ? 'bg-red-50 text-red-500' :
+                      analysis.risk_level === 'medium' ? 'bg-yellow-50 text-yellow-500' :
+                      'bg-green-50 text-green-500'
+                    }`}>
+                      {analysis.risk_level === 'high' ? '⚠️ 高风险' :
+                       analysis.risk_level === 'medium' ? '⚡ 中等风险' : '✅ 低风险'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {analysis.summary && (
+                <div className="rounded-lg border border-[var(--border)] p-4 bg-[var(--card)]">
+                  <h3 className="font-semibold mb-2">📋 AI 分析总结</h3>
+                  <p className="text-sm leading-relaxed whitespace-pre-wrap text-[var(--muted-foreground)]">
+                    {analysis.summary}
+                  </p>
                 </div>
               )}
-              {analysis.sections.map((section: AnalysisSection, idx: number) => (
+
+              {analysis.sections?.length > 0 && analysis.sections.map((section: AnalysisSection, idx: number) => (
                 <div key={idx} className="rounded-lg border border-[var(--border)] overflow-hidden bg-[var(--card)]">
                   <button
                     onClick={() => toggleSection(idx)}

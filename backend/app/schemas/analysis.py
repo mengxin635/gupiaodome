@@ -1,6 +1,8 @@
-from datetime import datetime
-
 from pydantic import BaseModel
+
+
+class AnalysisRequest(BaseModel):
+    market: str = "us"
 
 
 class AnalysisSection(BaseModel):
@@ -10,11 +12,9 @@ class AnalysisSection(BaseModel):
 
 class AnalysisReport(BaseModel):
     symbol: str
-    generated_at: datetime
+    generated_at: str
     provider: str
-    sections: list[AnalysisSection]
+    summary: str = ""
+    sentiment: str | None = None  # "Bullish" | "Neutral" | "Bearish"
     risk_level: str | None = None  # "low" | "medium" | "high"
-
-
-class AnalysisRequest(BaseModel):
-    market: str = "us"
+    sections: list[AnalysisSection] = []  # 保留兼容旧版

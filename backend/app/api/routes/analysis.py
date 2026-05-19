@@ -4,13 +4,24 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 
 from app.api.deps import get_llm
-from app.schemas.analysis import AnalysisReport, AnalysisSection, AnalysisRequest
+from app.db.supabase_client import get_supabase
+from app.schemas.analysis import AnalysisReport, AnalysisRequest
 from app.services.llm.base import BaseLLMProvider
 from app.services.llm.prompts import ANALYSIS_SYSTEM_PROMPT
 from app.services.stock_service import stock_service
 from app.services.indicator_service import calculate_all_indicators
 
 router = APIRouter(prefix="/api/analysis", tags=["analysis"])
+
+ANALYSIS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string"},
+        "sentiment": {"type": "string", "enum": ["Bullish", "Neutral", "Bearish"]},
+        "risk_level": {"type": "string", "enum": ["low", "medium", "high"]},
+    },
+    "required": ["summary", "sentiment", "risk_level"],
+}
 
 
 @router.post("/{symbol}", response_model=AnalysisReport)
@@ -49,24 +60,35 @@ async def generate_analysis(
     ]
 
     try:
-        result = await llm.chat_structured(messages)
-        sections_raw = result.get("sections", [])
-        sections = [
-            AnalysisSection(title=s.get("title", ""), content=s.get("content", ""))
-            for s in sections_raw
-        ]
-        return AnalysisReport(
+        result = await llm.chat_structured(messages, output_schema=ANALYSIS_SCHEMA)
+
+        report = AnalysisReport(
             symbol=symbol,
-            generated_at=datetime.now(timezone.utc),
+            generated_at=datetime.now(timezone.utc).isoformat(),
             provider="openai",
-            sections=sections,
+            summary=result.get("summary", ""),
+            sentiment=result.get("sentiment"),
             risk_level=result.get("risk_level"),
         )
+
+        # 存入 Supabase analysis_history
+        try:
+            supabase = get_supabase()
+            supabase.table("analysis_history").insert({
+                "stock_symbol": symbol,
+                "analysis_type": "full",
+                "content": json.dumps(result, ensure_ascii=False),
+                "provider": "openai",
+            }).execute()
+        except Exception:
+            pass  # 存储失败不影响返回
+
+        return report
+
     except Exception as e:
         return AnalysisReport(
             symbol=symbol,
-            generated_at=datetime.now(timezone.utc),
+            generated_at=datetime.now(timezone.utc).isoformat(),
             provider="error",
-            sections=[AnalysisSection(title="Error", content=str(e))],
-            risk_level=None,
+            summary=f"分析失败: {str(e)}",
         )

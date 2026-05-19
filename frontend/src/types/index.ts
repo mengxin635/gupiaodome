@@ -59,8 +59,10 @@ export interface AnalysisReport {
   symbol: string
   generated_at: string
   provider: string
-  sections: AnalysisSection[]
+  summary: string
+  sentiment: string | null
   risk_level: string | null
+  sections: AnalysisSection[]
 }
 
 export interface FavoriteItem {

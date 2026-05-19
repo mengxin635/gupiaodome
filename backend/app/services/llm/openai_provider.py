@@ -33,4 +33,12 @@ class OpenAIProvider(BaseLLMProvider):
             **kwargs,
         )
         content = response.choices[0].message.content or "{}"
-        return json.loads(content)
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError:
+            # 容错：从文本中提取第一个完整 JSON 对象
+            start = content.find("{")
+            end = content.rfind("}") + 1
+            if start != -1 and end > start:
+                return json.loads(content[start:end])
+            return {"error": "Failed to parse JSON", "raw": content}

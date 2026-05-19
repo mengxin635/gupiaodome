@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./stock_analysis.db"
 
+    # Supabase (面试要求)
+    SUPABASE_URL: str = ""
+    SUPABASE_KEY: str = ""
+
     # LLM
     LLM_PROVIDER: str = "openai"  # "openai" or "anthropic"
     OPENAI_API_KEY: str = ""
