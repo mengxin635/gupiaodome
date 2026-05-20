@@ -47,21 +47,28 @@ def _safe_int(val: str) -> int | None:
 
 
 CN_STOCK_LIST = None
+_CN_STOCK_LIST_LOADING = False
 
 
 def _load_cn_stock_list():
-    global CN_STOCK_LIST
-    if CN_STOCK_LIST is None:
-        try:
-            import akshare as ak
-            df = ak.stock_info_a_code_name()
-            CN_STOCK_LIST = [
-                {"symbol": row["code"], "name": row["name"]}
-                for _, row in df.iterrows()
-            ]
-        except Exception:
-            CN_STOCK_LIST = []
-    return CN_STOCK_LIST
+    global CN_STOCK_LIST, _CN_STOCK_LIST_LOADING
+    if CN_STOCK_LIST is not None:
+        return CN_STOCK_LIST
+    if _CN_STOCK_LIST_LOADING:
+        return []  # 正在加载中，避免并发重复加载
+    _CN_STOCK_LIST_LOADING = True
+    try:
+        import akshare as ak
+        df = ak.stock_info_a_code_name()
+        CN_STOCK_LIST = [
+            {"symbol": row["code"], "name": row["name"]}
+            for _, row in df.iterrows()
+        ]
+    except Exception:
+        CN_STOCK_LIST = None  # 失败保留 None，下次请求重试
+    finally:
+        _CN_STOCK_LIST_LOADING = False
+    return CN_STOCK_LIST or []
 
 
 class BaseStockProvider(ABC):
@@ -250,7 +257,26 @@ class SinaCNProvider(BaseStockProvider):
         }
 
     async def search(self, query: str) -> list[SearchResult]:
-        results = []
+        results: list[SearchResult] = []
+
+        # 1) 代码精确搜索 — 通过 Sina API 验证股票真实存在
+        q = query.strip()
+        if q.isdigit() and len(q) == 6:
+            try:
+                code = self._sina_code(q)
+                resp = requests.get(
+                    self.SINA_QUOTE_URL.format(prefix=self._get_prefix(q), symbol=q),
+                    headers={"Referer": "https://finance.sina.com.cn"},
+                    timeout=8,
+                )
+                resp.encoding = "gbk"
+                data = self._parse_cn_quote(resp.text)
+                if data and data.get("name"):
+                    return [SearchResult(symbol=q, name=data["name"], market="cn")]
+            except Exception:
+                pass
+
+        # 2) 名称/模糊搜索 — 通过 akshare 股票列表
         stocks = _load_cn_stock_list()
         for s in stocks:
             if query.lower() in s["symbol"].lower() or query.lower() in s["name"].lower():

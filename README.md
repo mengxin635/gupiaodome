@@ -155,6 +155,24 @@ except json.JSONDecodeError:
 
 ---
 
+## 🐛 踩坑记录与解决方案
+
+| # | 问题 | 原因 | 解决方案 |
+|---|------|------|---------|
+| 1 | Render 部署强制绑信用卡 | Render Free 套餐防滥用机制 | 改用 **ngrok 内网穿透**，免费不绑卡 |
+| 2 | yfinance 从 WSL 连不上美股 | WSL 网络受限 | 放弃 yfinance，改用**新浪财经 API**（国内直连） |
+| 3 | akshare `stock_zh_a_spot_em()` 超时 | 东方财富 API 被墙/限速 | A股数据源切换到**新浪财经 hq.sinajs.cn** |
+| 4 | 前端模型切换下拉框不显示 | `availableModels.length > 1` — 只配 1 个模型时隐藏 | 改为 `> 0`，有模型就显示 |
+| 5 | WSL 构建前端报 `rolldown/binding` 缺失 | node_modules 在 Windows 安装，原生模块不兼容 WSL | 从 **Windows CMD 构建前端**，WSL 只跑后端 |
+| 6 | 搜索超时/返回空 | akshare 加载 5500+ 股票列表耗时 7s+，ngrok 超时 | 6 位代码精确搜索走 **Sina API 直查**（100ms），模糊搜索再走 akshare |
+| 7 | 并发请求导致重复加载股票列表 | `_load_cn_stock_list()` 无并发保护 | 加 `_CN_STOCK_LIST_LOADING` 锁，加载中返回空，加载完共享缓存 |
+
+### 调试截图
+
+![Supabase 数据验证](screenshots/debug-supabase.png)
+
+---
+
 ## 📦 部署
 
 ### ngrok 内网穿透（推荐，免费不绑卡）
