@@ -36,7 +36,7 @@ export default function ComparePage() {
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && addSymbol()}
-          placeholder="输入股票代码（如 AAPL, TSLA, 600519）"
+          placeholder="输入股票代码（如 600519, 000858, AAPL）"
           disabled={symbols.length >= 3}
           className="flex-1 max-w-sm px-4 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] outline-none focus:ring-2 disabled:opacity-50"
         />

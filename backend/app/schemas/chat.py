@@ -4,7 +4,7 @@ from pydantic import BaseModel
 class ChatRequest(BaseModel):
     symbol: str
     message: str
-    market: str = "us"
+    market: str | None = None
     conversation_id: str | None = None
     model_id: str = ""  # 留空则用默认模型
 

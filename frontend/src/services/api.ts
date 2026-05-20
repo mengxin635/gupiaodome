@@ -26,7 +26,7 @@ export const stockApi = {
 }
 
 export const analysisApi = {
-  generate: (symbol: string, modelId = '', market = 'us') =>
+  generate: (symbol: string, modelId = '', market?: string) =>
     request<any>(`/analysis/${symbol}`, {
       method: 'POST',
       body: JSON.stringify({ market, model_id: modelId }),
@@ -47,7 +47,7 @@ export const watchlistApi = {
 }
 
 export const compareApi = {
-  compare: (symbols: string[], market = 'us') =>
+  compare: (symbols: string[], market?: string) =>
     request<any>('/compare', {
       method: 'POST',
       body: JSON.stringify({ symbols, market }),

@@ -2,7 +2,7 @@ from pydantic import BaseModel
 
 
 class AnalysisRequest(BaseModel):
-    market: str = "us"
+    market: str | None = None  # None 则自动检测市场
     model_id: str = ""  # 留空则用默认模型
 
 

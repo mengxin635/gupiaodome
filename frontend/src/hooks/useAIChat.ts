@@ -9,7 +9,7 @@ export function useAIChat() {
   const abortRef = useRef<AbortController | null>(null)
 
   const sendMessage = useCallback(
-    async (symbol: string, message: string, modelId = '', market = 'us') => {
+    async (symbol: string, message: string, modelId = '', market = 'cn') => {
       abortRef.current?.abort()
       abortRef.current = new AbortController()
 

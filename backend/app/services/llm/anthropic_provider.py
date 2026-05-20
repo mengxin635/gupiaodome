@@ -7,6 +7,8 @@ from app.services.llm.base import BaseLLMProvider
 
 
 class AnthropicProvider(BaseLLMProvider):
+    provider_name = "anthropic"
+
     def __init__(self, api_key: str, model: str = "claude-sonnet-4-20250514"):
         self.client = AsyncAnthropic(api_key=api_key)
         self.model = model

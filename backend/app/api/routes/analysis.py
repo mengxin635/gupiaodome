@@ -71,10 +71,12 @@ async def generate_analysis(
     try:
         result = await llm.chat_structured(messages, output_schema=ANALYSIS_SCHEMA)
 
+        provider_name = getattr(llm, 'provider_name', 'unknown')
+
         report = AnalysisReport(
             symbol=symbol,
             generated_at=datetime.now(timezone.utc).isoformat(),
-            provider="openai",
+            provider=provider_name,
             summary=result.get("summary", ""),
             sentiment=result.get("sentiment"),
             risk_level=result.get("risk_level"),
@@ -87,7 +89,7 @@ async def generate_analysis(
                 "stock_symbol": symbol,
                 "analysis_type": "full",
                 "content": json.dumps(result, ensure_ascii=False),
-                "provider": "openai",
+                "provider": provider_name,
             }).execute()
         except Exception:
             pass  # 存储失败不影响返回

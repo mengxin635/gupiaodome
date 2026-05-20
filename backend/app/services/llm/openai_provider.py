@@ -7,6 +7,8 @@ from app.services.llm.base import BaseLLMProvider
 
 
 class OpenAIProvider(BaseLLMProvider):
+    provider_name = "openai"
+
     def __init__(self, api_key: str, model: str = "gpt-4o", base_url: str | None = None):
         self.client = AsyncOpenAI(api_key=api_key, base_url=base_url)
         self.model = model

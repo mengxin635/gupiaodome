@@ -13,7 +13,7 @@ export default function Sidebar() {
       <div className="mb-6 px-2 py-3">
         <div className="flex items-center gap-2">
           <LineChart size={24} className="text-[var(--primary)]" />
-          <span className="font-bold text-lg">股票分析系统</span>
+          <span className="font-bold text-lg">A股分析系统</span>
         </div>
       </div>
       <nav className="flex flex-col gap-1">

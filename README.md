@@ -6,7 +6,7 @@ AI 驱动的全栈股票数据分析应用，支持美股和 A 股市场，集�
 
 > 部署后更新此链接
 
-**在线地址**: `https://your-app.onrender.com`
+**在线地址**: `https://affix-shelve-handiness.ngrok-free.dev`
 
 ## 🛠 技术栈
 
@@ -16,8 +16,8 @@ AI 驱动的全栈股票数据分析应用，支持美股和 A 股市场，集�
 | 后端 | Python FastAPI（异步） |
 | 数据库 | **Supabase**（PostgreSQL） |
 | LLM | OpenAI GPT-4o / Anthropic Claude（可切换） |
-| 数据源 | yfinance（美股）+ akshare（A股） |
-| 部署 | Render.com |
+| 数据源 | 新浪财经 API（美股 + A股，国内直连） |
+| 部署 | ngrok 内网穿透 / Render.com |
 
 ## ✨ 功能
 
@@ -155,14 +155,26 @@ except json.JSONDecodeError:
 
 ---
 
-## 📦 部署（Render.com）
+## 📦 部署
+
+### ngrok 内网穿透（推荐，免费不绑卡）
+
+```bash
+# 本地启动后端
+cd backend && uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# 另开终端启动 ngrok
+ngrok http 8000
+# → 获得 https://xxxx.ngrok-free.dev 公网地址
+```
+
+### Render.com（需绑信用卡验证身份）
 
 1. Fork 此仓库到你的 GitHub
 2. 在 Render 中新建 Web Service，连接 GitHub 仓库
 3. Build Command: `pip install -r backend/requirements.txt`
 4. Start Command: `cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 5. 设置环境变量：`OPENAI_API_KEY`、`SUPABASE_URL`、`SUPABASE_KEY`
-6. 部署完成后将 URL 更新到本文档顶部
 
 ---
 

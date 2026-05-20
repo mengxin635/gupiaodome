@@ -22,10 +22,11 @@ async def chat_with_stock(body: ChatRequest):
 
     overview = await stock_service.get_overview(body.symbol, body.market)
 
+    market = body.market or overview.market or "cn"
     system_prompt = CHAT_SYSTEM_PROMPT.format(
         symbol=body.symbol,
         name=overview.name,
-        market=body.market,
+        market=market,
         price=overview.current_price or "N/A",
         change_percent=f"{overview.change_percent:.2f}" if overview.change_percent else "N/A",
         indicators_summary="可通过历史数据接口获取",

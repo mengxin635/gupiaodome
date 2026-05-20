@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+import os
 
 from app.core.config import settings
 from app.db.base import Base
@@ -22,7 +25,7 @@ app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -33,15 +36,23 @@ app.include_router(chat.router)
 app.include_router(compare.router)
 app.include_router(favorites.router)
 
+# 静态资源
+frontend_root = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
+dist_dir = os.path.join(frontend_root, "dist")
+dist_assets = os.path.join(dist_dir, "assets")
+
+if os.path.isdir(dist_assets):
+    app.mount("/assets", StaticFiles(directory=dist_assets), name="frontend_assets")
+
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "app": settings.APP_NAME}
+    import os
+    return {"status": "ok", "app": settings.APP_NAME, "pid": os.getpid()}
 
 
 @app.get("/api/models")
 async def list_models():
-    """返回可用模型列表（前端下拉选项）"""
     models = settings.get_models()
     return [
         {"id": m["id"], "name": m["name"], "provider": m.get("provider", "")}
@@ -49,15 +60,30 @@ async def list_models():
     ]
 
 
-# 挂载前端静态文件（生产构建优先，开发源码兜底）
-from fastapi.staticfiles import StaticFiles
-import os
+@app.get("/")
+async def serve_root():
+    """根路径"""
+    index_file = os.path.join(dist_dir, "index.html")
+    if os.path.exists(index_file):
+        return FileResponse(index_file)
+    dev_index = os.path.join(frontend_root, "index.html")
+    if os.path.exists(dev_index):
+        return FileResponse(dev_index)
+    return {"detail": "Not Found"}
 
-frontend_root = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
-dist_dir = os.path.join(frontend_root, "dist")
-dev_dir = os.path.join(frontend_root, "")
 
-if os.path.isdir(dist_dir) and os.path.exists(os.path.join(dist_dir, "index.html")):
-    app.mount("/", StaticFiles(directory=dist_dir, html=True), name="frontend_dist")
-elif os.path.isdir(frontend_root) and os.path.exists(os.path.join(frontend_root, "index.html")):
-    app.mount("/", StaticFiles(directory=frontend_root, html=True), name="frontend_dev")
+@app.get("/{full_path:path}")
+async def serve_frontend(full_path: str):
+    """SPA 回退 — 所有非 API 路由返回 index.html"""
+    if full_path.startswith("api/"):
+        return {"detail": "Not Found"}
+
+    index_file = os.path.join(dist_dir, "index.html")
+    if os.path.exists(index_file):
+        return FileResponse(index_file)
+
+    dev_index = os.path.join(frontend_root, "index.html")
+    if os.path.exists(dev_index):
+        return FileResponse(dev_index)
+
+    return {"detail": "Not Found"}

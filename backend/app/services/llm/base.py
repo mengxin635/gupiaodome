@@ -3,6 +3,8 @@ from typing import AsyncIterator
 
 
 class BaseLLMProvider(ABC):
+    provider_name: str = "unknown"
+
     @abstractmethod
     async def chat_stream(self, messages: list[dict], **kwargs) -> AsyncIterator[str]:
         ...

@@ -1,9 +1,9 @@
 import json
+import re
 import time
 from abc import ABC, abstractmethod
-from functools import lru_cache
 
-import yfinance as yf
+import requests
 import pandas as pd
 
 from app.schemas.stock import StockOverview, KlineData, SearchResult
@@ -30,6 +30,20 @@ class TTLCache:
         self._store.clear()
 
 _cache = TTLCache(ttl=300)
+
+
+def _safe_float(val: str) -> float | None:
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        return None
+
+
+def _safe_int(val: str) -> int | None:
+    try:
+        return int(float(val))
+    except (ValueError, TypeError):
+        return None
 
 
 CN_STOCK_LIST = None
@@ -64,24 +78,48 @@ class BaseStockProvider(ABC):
         ...
 
 
-class YFinanceProvider(BaseStockProvider):
+class SinaFinanceProvider(BaseStockProvider):
+    """美股数据提供者 — 基于新浪财经 API（国内可访问）"""
+
+    SINA_QUOTE_URL = "https://hq.sinajs.cn/list=gb_{symbol}"
+    SINA_KLINE_URL = "https://stock.finance.sina.com.cn/usstock/api/json_v2.php/US_MinKService.getDailyK?symbol={symbol}&datalen={count}"
+
+    @staticmethod
+    def _parse_us_quote(raw: str) -> dict | None:
+        match = re.search(r'"([^"]*)"', raw)
+        if not match:
+            return None
+        fields = match.group(1).split(",")
+        if len(fields) < 10 or fields[0] == "":
+            return None
+        return {
+            "name": fields[0],
+            "price": _safe_float(fields[1]),
+            "change_pct": _safe_float(fields[2]),
+            "change": _safe_float(fields[4]),
+            "open": _safe_float(fields[5]),
+            "high": _safe_float(fields[6]),
+            "low": _safe_float(fields[7]),
+            "volume": _safe_int(fields[10]),
+        }
+
     async def search(self, query: str) -> list[SearchResult]:
-        cache_key = f"search_us_{query.lower()}"
+        cache_key = f"search_us_sina_{query.lower()}"
         cached = _cache.get(cache_key)
         if cached is not None:
             return cached
 
         try:
-            ticker = yf.Ticker(query.upper())
-            info = ticker.info or {}
-            if info.get("symbol"):
-                result = [
-                    SearchResult(
-                        symbol=info["symbol"],
-                        name=info.get("longName") or info.get("shortName") or info["symbol"],
-                        market="us",
-                    )
-                ]
+            sym = query.upper().strip()
+            resp = requests.get(
+                self.SINA_QUOTE_URL.format(symbol=sym.lower()),
+                headers={"Referer": "https://finance.sina.com.cn"},
+                timeout=10,
+            )
+            resp.encoding = "gbk"
+            data = self._parse_us_quote(resp.text)
+            if data and data["name"]:
+                result = [SearchResult(symbol=sym, name=data["name"], market="us")]
                 _cache.set(cache_key, result)
                 return result
         except Exception:
@@ -89,67 +127,89 @@ class YFinanceProvider(BaseStockProvider):
         return []
 
     async def get_overview(self, symbol: str) -> StockOverview:
-        cache_key = f"overview_us_{symbol.upper()}"
+        sym = symbol.upper()
+        cache_key = f"overview_us_sina_{sym}"
         cached = _cache.get(cache_key)
         if cached is not None:
             return StockOverview(**cached) if isinstance(cached, dict) else cached
 
         try:
-            ticker = yf.Ticker(symbol.upper())
-            info = ticker.info or {}
-            price = info.get("currentPrice") or info.get("regularMarketPrice") or info.get("previousClose")
+            resp = requests.get(
+                self.SINA_QUOTE_URL.format(symbol=sym.lower()),
+                headers={"Referer": "https://finance.sina.com.cn"},
+                timeout=10,
+            )
+            resp.encoding = "gbk"
+            data = self._parse_us_quote(resp.text)
+            if not data:
+                return StockOverview(symbol=sym, name=sym, market="us", currency="USD")
+
+            price = data["price"]
+            change_pct = data.get("change_pct")
+            change = data.get("change")
+            open_p = data.get("open")
+            high = data.get("high")
+            low = data.get("low")
+            volume = data.get("volume")
+
+            prev_close = None
+            if price and change_pct is not None:
+                prev_close = round(price / (1 + change_pct / 100), 4)
+            elif price and change is not None:
+                prev_close = price - change
 
             result = StockOverview(
-                symbol=info.get("symbol", symbol.upper()),
-                name=info.get("longName") or info.get("shortName") or symbol,
+                symbol=sym,
+                name=data.get("name", sym),
                 market="us",
+                currency="USD",
                 current_price=price,
-                change=info.get("regularMarketChange"),
-                change_percent=info.get("regularMarketChangePercent"),
-                open=info.get("regularMarketOpen") or info.get("open"),
-                high=info.get("dayHigh") or info.get("regularMarketDayHigh"),
-                low=info.get("dayLow") or info.get("regularMarketDayLow"),
-                volume=info.get("volume") or info.get("regularMarketVolume"),
-                market_cap=info.get("marketCap"),
-                pe_ratio=info.get("trailingPE") or info.get("forwardPE"),
-                pb_ratio=info.get("priceToBook"),
-                eps=info.get("trailingEps"),
-                dividend_yield=info.get("dividendYield"),
-                avg_volume=info.get("averageVolume"),
-                day_high=info.get("dayHigh") or info.get("regularMarketDayHigh"),
-                day_low=info.get("dayLow") or info.get("regularMarketDayLow"),
-                previous_close=info.get("regularMarketPreviousClose") or info.get("previousClose"),
-                currency=info.get("currency", "USD"),
-                sector=info.get("sector"),
-                industry=info.get("industry"),
-                description=info.get("longBusinessSummary"),
-                website=info.get("website"),
+                change=change,
+                change_percent=change_pct,
+                open=open_p,
+                high=high,
+                low=low,
+                previous_close=prev_close,
+                volume=volume,
+                day_high=high,
+                day_low=low,
             )
             _cache.set(cache_key, result.model_dump())
             return result
-        except Exception as e:
-            return StockOverview(symbol=symbol.upper(), name=symbol.upper(), market="us", currency="USD")
+        except Exception:
+            return StockOverview(symbol=sym, name=sym, market="us", currency="USD")
 
     async def get_history(self, symbol: str, period: str, interval: str) -> list[KlineData]:
-        cache_key = f"history_us_{symbol.upper()}_{period}_{interval}"
+        sym = symbol.upper()
+        cache_key = f"history_us_sina_{sym}_{period}"
         cached = _cache.get(cache_key)
         if cached is not None:
             return cached
 
         try:
-            ticker = yf.Ticker(symbol.upper())
-            df = ticker.history(period=period, interval=interval)
-            if df.empty:
+            period_days = {"1mo": 30, "3mo": 90, "6mo": 180, "1y": 250, "5y": 1250}
+            count = period_days.get(period, 180)
+
+            resp = requests.get(
+                self.SINA_KLINE_URL.format(symbol=sym.lower(), count=count),
+                headers={"Referer": "https://finance.sina.com.cn"},
+                timeout=15,
+            )
+            rows = resp.json()
+            if not rows or not isinstance(rows, list):
                 return []
+
+            rows = rows[-count:]
+
             result = []
-            for idx, row in df.iterrows():
+            for r in rows:
                 result.append(KlineData(
-                    date=idx.strftime("%Y-%m-%d") if interval in ("1d", "1wk", "1mo") else idx.strftime("%Y-%m-%d %H:%M"),
-                    open=float(row["Open"]),
-                    high=float(row["High"]),
-                    low=float(row["Low"]),
-                    close=float(row["Close"]),
-                    volume=int(row["Volume"]),
+                    date=r["d"],
+                    open=float(r["o"]),
+                    high=float(r["h"]),
+                    low=float(r["l"]),
+                    close=float(r["c"]),
+                    volume=int(r["v"]),
                 ))
             _cache.set(cache_key, result)
             return result
@@ -157,7 +217,38 @@ class YFinanceProvider(BaseStockProvider):
             return []
 
 
-class AkShareProvider(BaseStockProvider):
+class SinaCNProvider(BaseStockProvider):
+    """A股数据提供者 — 基于新浪财经 API（国内可访问）"""
+
+    SINA_QUOTE_URL = "https://hq.sinajs.cn/list={prefix}{symbol}"
+    SINA_KLINE_URL = "https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={prefix}{symbol}&scale=240&ma=no&datalen={count}"
+
+    @staticmethod
+    def _get_prefix(symbol: str) -> str:
+        return "sh" if symbol.startswith(("6", "5")) else "sz"
+
+    @staticmethod
+    def _sina_code(symbol: str) -> str:
+        return f"{SinaCNProvider._get_prefix(symbol)}{symbol}"
+
+    @staticmethod
+    def _parse_cn_quote(raw: str) -> dict | None:
+        match = re.search(r'"([^"]*)"', raw)
+        if not match:
+            return None
+        fields = match.group(1).split(",")
+        if len(fields) < 10 or fields[0] == "":
+            return None
+        return {
+            "name": fields[0],
+            "open": _safe_float(fields[1]),
+            "prev_close": _safe_float(fields[2]),
+            "price": _safe_float(fields[3]),
+            "high": _safe_float(fields[4]),
+            "low": _safe_float(fields[5]),
+            "volume": _safe_int(fields[8]),
+        }
+
     async def search(self, query: str) -> list[SearchResult]:
         results = []
         stocks = _load_cn_stock_list()
@@ -173,47 +264,96 @@ class AkShareProvider(BaseStockProvider):
         return results
 
     async def get_overview(self, symbol: str) -> StockOverview:
+        # 先从缓存获取股票名称
+        stocks = _load_cn_stock_list()
+        name = symbol
+        for s in stocks:
+            if s["symbol"] == symbol:
+                name = s["name"]
+                break
+
+        cache_key = f"overview_cn_sina_{symbol}"
+        cached = _cache.get(cache_key)
+        if cached is not None:
+            return StockOverview(**cached) if isinstance(cached, dict) else cached
+
         try:
-            import akshare as ak
-            df = ak.stock_individual_info_em(symbol=symbol)
-            info = {}
-            for _, row in df.iterrows():
-                info[row["item"]] = row["value"]
-            return StockOverview(
-                symbol=symbol,
-                name=info.get("股票简称", symbol),
-                market="cn",
-                current_price=float(info.get("最新价", 0)) if info.get("最新价") else None,
-                pe_ratio=float(info.get("市盈率-动态", 0)) if info.get("市盈率-动态") else None,
-                market_cap=float(info.get("总市值", 0)) if info.get("总市值") else None,
-                currency="CNY",
+            code = self._sina_code(symbol)
+            resp = requests.get(
+                self.SINA_QUOTE_URL.format(prefix=self._get_prefix(symbol), symbol=symbol),
+                headers={"Referer": "https://finance.sina.com.cn"},
+                timeout=10,
             )
+            resp.encoding = "gbk"
+            data = self._parse_cn_quote(resp.text)
+            if not data:
+                return StockOverview(symbol=symbol, name=name, market="cn", currency="CNY")
+
+            price = data.get("price")
+            prev_close = data.get("prev_close")
+            open_p = data.get("open")
+            high = data.get("high")
+            low = data.get("low")
+            volume = data.get("volume")
+
+            change = None
+            change_pct = None
+            if price is not None and prev_close is not None and prev_close != 0:
+                change = round(price - prev_close, 4)
+                change_pct = round((change / prev_close) * 100, 4)
+
+            result = StockOverview(
+                symbol=symbol,
+                name=data.get("name", name),
+                market="cn",
+                currency="CNY",
+                current_price=price,
+                change=change,
+                change_percent=change_pct,
+                open=open_p,
+                high=high,
+                low=low,
+                previous_close=prev_close,
+                volume=volume,
+                day_high=high,
+                day_low=low,
+            )
+            _cache.set(cache_key, result.model_dump())
+            return result
         except Exception:
-            return StockOverview(symbol=symbol, name=symbol, market="cn", currency="CNY")
+            return StockOverview(symbol=symbol, name=name, market="cn", currency="CNY")
 
     async def get_history(self, symbol: str, period: str, interval: str) -> list[KlineData]:
+        cache_key = f"history_cn_sina_{symbol}_{period}"
+        cached = _cache.get(cache_key)
+        if cached is not None:
+            return cached
+
         try:
-            import akshare as ak
-            period_map = {"1mo": "monthly", "3mo": "monthly", "6mo": "daily", "1y": "daily", "5y": "weekly"}
-            actual_period = period_map.get(period, "daily")
-            df = ak.stock_zh_a_hist(symbol=symbol, period=actual_period, adjust="qfq")
-            if df is None or df.empty:
+            period_days = {"1mo": 30, "3mo": 90, "6mo": 180, "1y": 250, "5y": 1250}
+            count = period_days.get(period, 180)
+
+            code = self._sina_code(symbol)
+            resp = requests.get(
+                self.SINA_KLINE_URL.format(prefix=self._get_prefix(symbol), symbol=symbol, count=count),
+                headers={"Referer": "https://finance.sina.com.cn"},
+                timeout=15,
+            )
+            rows = resp.json()
+            if not rows or not isinstance(rows, list):
                 return []
 
-            limit_map = {"1mo": 30, "3mo": 90, "6mo": 180, "1y": 250, "5y": 1250}
-            limit = limit_map.get(period, 250)
-            df = df.tail(limit)
-
             result = []
-            for _, row in df.iterrows():
+            for r in rows:
                 result.append(KlineData(
-                    date=str(row["日期"]),
-                    open=float(row["开盘"]),
-                    high=float(row["最高"]),
-                    low=float(row["最低"]),
-                    close=float(row["收盘"]),
-                    volume=int(row["成交量"]),
+                    date=r["day"],
+                    open=float(r["open"]),
+                    high=float(r["high"]),
+                    low=float(r["low"]),
+                    close=float(r["close"]),
+                    volume=int(r["volume"]),
                 ))
+            _cache.set(cache_key, result)
             return result
         except Exception:
             return []
@@ -222,8 +362,8 @@ class AkShareProvider(BaseStockProvider):
 class StockService:
     def __init__(self):
         self._providers: dict[str, BaseStockProvider] = {
-            "us": YFinanceProvider(),
-            "cn": AkShareProvider(),
+            "us": SinaFinanceProvider(),
+            "cn": SinaCNProvider(),
         }
 
     def _detect_market(self, symbol: str) -> str:

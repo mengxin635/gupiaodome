@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { stockApi, watchlistApi } from '../services/api'
 import { TrendingUp, TrendingDown, Star, ArrowRight } from 'lucide-react'
 
-const US_INDICES = [
-  { symbol: '^GSPC', name: '标普500' },
-  { symbol: '^IXIC', name: '纳斯达克' },
-  { symbol: '^DJI', name: '道琼斯' },
+const CN_HIGHLIGHTS = [
+  { symbol: '600519', name: '贵州茅台' },
+  { symbol: '300750', name: '宁德时代' },
+  { symbol: '000858', name: '五粮液' },
 ]
 
-const HOT_STOCKS = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'TSLA', 'META', 'BRK-B']
+const HOT_STOCKS = ['600519', '000858', '000333', '601318', '600036', '002415', '300750', '600276']
 
 export default function DashboardPage() {
   const { data: favorites } = useQuery({
@@ -28,10 +28,10 @@ export default function DashboardPage() {
 
       <section>
         <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
-          <TrendingUp size={16} /> 美股指数
+          <TrendingUp size={16} /> A股市场
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {US_INDICES.map((idx) => (
+          {CN_HIGHLIGHTS.map((idx) => (
             <IndexCard key={idx.symbol} symbol={idx.symbol} name={idx.name} />
           ))}
         </div>
@@ -39,7 +39,7 @@ export default function DashboardPage() {
 
       <section>
         <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
-          <TrendingUp size={16} /> 热门美股
+          <TrendingUp size={16} /> 热门A股
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
           {HOT_STOCKS.map((sym) => (

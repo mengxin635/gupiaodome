@@ -17,7 +17,7 @@ import { Loader2, FileText, MessageCircle, Building2, ChevronDown, ChevronUp } f
 
 export default function StockDetailPage() {
   const { symbol } = useParams<{ symbol: string }>()
-  const sym = symbol || 'AAPL'
+  const sym = symbol || '600519'
   const timeRange = useChartStore((s) => s.timeRange)
   const setTimeRange = useChartStore((s) => s.setTimeRange)
   const activeIndicators = useChartStore((s) => s.activeIndicators)
@@ -52,7 +52,7 @@ export default function StockDetailPage() {
       await watchlistApi.add({
         stock_symbol: sym,
         stock_name: overview.name,
-        market: overview.market || 'us',
+        market: overview.market || 'cn',
       })
       queryClient.invalidateQueries({ queryKey: ['favorites'] })
     }
@@ -63,8 +63,9 @@ export default function StockDetailPage() {
   const [analysisError, setAnalysisError] = useState('')
   const [expandedSections, setExpandedSections] = useState<Set<number>>(new Set())
 
-  // 模型选择
-  const [selectedModel, setSelectedModel] = useState('')
+  // 模型选择 — 分析/对话各自独立
+  const [selectedAnalysisModel, setSelectedAnalysisModel] = useState('')
+  const [selectedChatModel, setSelectedChatModel] = useState('')
   const [availableModels, setAvailableModels] = useState<any[]>([])
   useEffect(() => {
     modelsApi.list().then(setAvailableModels).catch(() => {})
@@ -74,7 +75,7 @@ export default function StockDetailPage() {
     setAnalysisLoading(true)
     setAnalysisError('')
     try {
-      const result = await analysisApi.generate(sym, selectedModel)
+      const result = await analysisApi.generate(sym, selectedAnalysisModel, overview.market)
       setAnalysis(result)
       setActiveTab('analysis')
     } catch (err: any) {
@@ -165,8 +166,8 @@ export default function StockDetailPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-[var(--muted-foreground)]">模型:</span>
               <select
-                value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value)}
+                value={selectedAnalysisModel}
+                onChange={(e) => setSelectedAnalysisModel(e.target.value)}
                 className="text-sm rounded-md border border-[var(--border)] px-2 py-1 bg-[var(--card)]"
               >
                 <option value="">默认</option>
@@ -296,8 +297,8 @@ export default function StockDetailPage() {
             <div className="flex items-center gap-2">
               <span className="text-sm text-[var(--muted-foreground)]">模型:</span>
               <select
-                value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value)}
+                value={selectedChatModel}
+                onChange={(e) => setSelectedChatModel(e.target.value)}
                 className="text-sm rounded-md border border-[var(--border)] px-2 py-1 bg-[var(--card)]"
               >
                 <option value="">默认</option>
@@ -319,7 +320,7 @@ export default function StockDetailPage() {
           </div>
           <ChatWindow />
           <ChatInput
-            onSend={(msg) => sendMessage(sym, msg, selectedModel)}
+            onSend={(msg) => sendMessage(sym, msg, selectedChatModel, overview.market)}
             onCancel={cancel}
             isStreaming={isStreaming}
           />
